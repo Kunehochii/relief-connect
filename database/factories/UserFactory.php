@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Factories;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -28,6 +30,8 @@ class UserFactory extends Factory
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
+            'role' => 'donor',
+            'google_id' => null,
             'remember_token' => Str::random(10),
         ];
     }
@@ -39,6 +43,47 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
+        ]);
+    }
+
+    /**
+     * Indicate that the user is an admin.
+     */
+    public function admin(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => 'admin',
+        ]);
+    }
+
+    /**
+     * Indicate that the user is an NGO.
+     */
+    public function ngo(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => 'ngo',
+        ]);
+    }
+
+    /**
+     * Indicate that the user is a donor.
+     */
+    public function donor(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => 'donor',
+        ]);
+    }
+
+    /**
+     * Indicate that the user registered via Google OAuth.
+     */
+    public function google(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'google_id' => fake()->uuid(),
+            'password' => null,
         ]);
     }
 }
