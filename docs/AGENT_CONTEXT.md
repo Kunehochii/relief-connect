@@ -27,6 +27,130 @@ status: In Development
 | CSS Framework   | Bootstrap                | 5.x                |
 | Build Tool      | Vite                     | (Laravel default)  |
 | Authentication  | Laravel Auth + Socialite | -                  |
+| Email           | SendGrid (SMTP)          | -                  |
+| Cache/Session   | Database                 | (PostgreSQL)       |
+
+> **Note**: This project uses PostgreSQL for database, sessions, cache, and queues. No Redis or external cache services required.
+
+---
+
+## IMPLEMENTED FEATURES
+
+### ✅ Authentication (Module 1) - COMPLETED
+
+The authentication system is fully implemented with the following components:
+
+#### Files Structure
+
+```
+app/
+├── Http/
+│   ├── Controllers/
+│   │   └── Auth/
+│   │       ├── AuthController.php          # Login, Register, Logout
+│   │       └── GoogleAuthController.php    # Google OAuth
+│   ├── Middleware/
+│   │   └── CheckRole.php                   # Role-based access control
+│   └── Requests/
+│       └── Auth/
+│           ├── LoginRequest.php            # Login validation
+│           └── RegisterRequest.php         # Registration validation
+├── Models/
+│   └── User.php                            # User model with UUID & roles
+resources/views/
+├── layouts/
+│   └── app.blade.php                       # Base layout with nav & flash messages
+└── auth/
+    ├── login.blade.php                     # Login form with Google OAuth
+    └── register.blade.php                  # Registration form with Google OAuth
+```
+
+#### Routes (in routes/web.php)
+
+```php
+// Guest routes
+Route::get('/login', ...)->name('login');
+Route::post('/login', ...);
+Route::get('/register', ...)->name('register');
+Route::post('/register', ...);
+Route::get('/auth/google', ...)->name('auth.google');
+Route::get('/auth/google/callback', ...);
+
+// Authenticated routes
+Route::post('/logout', ...)->name('logout');
+```
+
+#### Using Authentication in New Features
+
+**Protecting routes with authentication:**
+
+```php
+Route::middleware('auth')->group(function () {
+    // Routes here require login
+});
+```
+
+**Protecting routes by role:**
+
+```php
+Route::middleware(['auth', 'role:admin'])->group(function () {
+    // Admin only routes
+});
+
+Route::middleware(['auth', 'role:admin,ngo'])->group(function () {
+    // Admin or NGO routes
+});
+
+Route::middleware(['auth', 'role:donor'])->group(function () {
+    // Donor only routes
+});
+```
+
+**Checking roles in controllers:**
+
+```php
+// Using the hasRole() method
+if ($request->user()->hasRole('admin', 'ngo')) {
+    // User is admin or NGO
+}
+
+// Using specific role methods
+if ($request->user()->isAdmin()) { ... }
+if ($request->user()->isNgo()) { ... }
+if ($request->user()->isDonor()) { ... }
+```
+
+**Checking roles in Blade templates:**
+
+```blade
+@auth
+    @if(auth()->user()->hasRole('admin'))
+        {{-- Admin content --}}
+    @endif
+
+    @if(auth()->user()->hasRole('admin', 'ngo'))
+        {{-- Admin or NGO content --}}
+    @endif
+@endauth
+
+@guest
+    {{-- Guest content --}}
+@endguest
+```
+
+**Getting the authenticated user:**
+
+```php
+// In controllers
+$user = $request->user();
+$user = auth()->user();
+
+// User properties
+$user->id;      // UUID
+$user->name;
+$user->email;
+$user->role;    // 'admin', 'ngo', or 'donor'
+```
 
 ---
 
@@ -313,15 +437,15 @@ return redirect()->back()
 
 ## ROUTE ORGANIZATION
 
-### Route Groups
+### Implemented Route Structure
 
 ```php
-// routes/web.php
+// routes/web.php (Current Implementation)
 
-// Public routes
-Route::get('/', [HomeController::class, 'index'])->name('home');
+// Home page
+Route::get('/', ...)->name('home');
 
-// Authentication routes
+// Guest routes (unauthenticated only)
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login']);
@@ -335,22 +459,40 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-    // Donor routes
+    // All authenticated users
+    Route::get('/drives', ...)->name('drives.index');
+
+    // Donor only
     Route::middleware('role:donor')->group(function () {
-        Route::resource('pledges', PledgeController::class);
+        Route::get('/pledges', ...)->name('pledges.index');
     });
 
-    // NGO routes
-    Route::middleware('role:ngo,admin')->group(function () {
-        Route::resource('drives', DriveController::class);
+    // NGO & Admin
+    Route::middleware('role:admin,ngo')->group(function () {
+        Route::get('/reports', ...)->name('reports.index');
     });
 
-    // Admin routes
+    // Admin only
     Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function () {
-        Route::get('/verification', [VerificationController::class, 'index'])->name('verification.index');
-        Route::post('/verification/{pledge}', [VerificationController::class, 'verify'])->name('verification.verify');
-        Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+        Route::get('/dashboard', ...)->name('dashboard');
+        Route::get('/verification', ...)->name('verification.index');
     });
+});
+```
+
+### Adding New Routes
+
+When adding new feature routes, follow this pattern:
+
+```php
+// For features available to all authenticated users
+Route::middleware('auth')->group(function () {
+    Route::get('/new-feature', [NewFeatureController::class, 'index'])->name('new-feature.index');
+});
+
+// For role-specific features
+Route::middleware(['auth', 'role:admin,ngo'])->group(function () {
+    Route::resource('drives', DonationDriveController::class);
 });
 ```
 
@@ -451,6 +593,10 @@ database: Use RefreshDatabase trait for clean state
 8. **Check user permissions** before any action using middleware or policies
 9. **Reference `docs/REQUIREMENTS.md`** for detailed functional specifications
 10. **All timestamps** should be stored in UTC
+11. **Authentication is implemented** - use `auth` middleware and `role:X` middleware for protection
+12. **Extend layouts.app** for all new views to maintain consistent navigation
+13. **Use SendGrid** for email (SMTP configuration in .env)
+14. **Database for everything** - sessions, cache, queues all use PostgreSQL (no Redis)
 
 ---
 
